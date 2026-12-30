@@ -10,12 +10,17 @@
  */
 package com.thoughtworks.acceptance;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
+import java.util.Set;
 
 import com.thoughtworks.xstream.XStream;
+import com.thoughtworks.xstream.security.InputManipulationException;
 
 
 /**
@@ -70,6 +75,29 @@ public class Extended18TypesTest extends AbstractAcceptanceTest {
             + "<java.util.Optional>\n" //
             + "  <value class='string'>test</value>\n" //
             + "</java.util.Optional>"));
+    }
+
+    public void testDoSAttackWithHashSetOfSharedNestedOptionals() {
+        final List<Object> root = new ArrayList<>();
+        final Set<Object> set = new HashSet<>();
+        set.add(root); // add it empty, the test itself must not calculate the hash code of the filled list
+        List<Object> current = root;
+        for (int i = 0; i < 50; i++) {
+            final List<Object> next = new ArrayList<>();
+            final Optional<Object> optional = Optional.of(next);
+            current.add(optional);
+            current.add(optional);
+            current = next;
+        }
+        current.add("a");
+
+        final String xml = xstream.toXML(set);
+        try {
+            xstream.fromXML(xml);
+            fail("Thrown " + InputManipulationException.class.getName() + " expected");
+        } catch (final InputManipulationException e) {
+            assertTrue(e.getMessage().indexOf("redundant visits of shared elements") > 0);
+        }
     }
 
     public void testEmptyOptionalDouble() {
